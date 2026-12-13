@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only OR AGPL-3.0-only
 // Copyright (C) 2026 XurXuo (DamnSit)
+// Modified 2026-12-13 by amiercassanova-21: connect with the current
+// WhatsApp Web version (src/wa-version.js).
 
 import makeWASocket, { DisconnectReason, useMultiFileAuthState } from "@whiskeysockets/baileys";
 import pino from "pino";
@@ -11,6 +13,7 @@ import { publishStatus } from "./status-publisher.js";
 import { exists, initializeStorage, privateDirectory } from "./storage/paths.js";
 import { logoutAccount } from "./account/logout.js";
 import { installSignatureVerification, makeVerifiedSignalRepository } from "./security/signatures.js";
+import { resolveWaVersion } from "./wa-version.js";
 
 export async function createWhatsAppClient({ paths, options = {}, question,
   onState = () => {}, report = log, dependencies = {} } = {}) {
@@ -19,6 +22,9 @@ export async function createWhatsAppClient({ paths, options = {}, question,
   const makeSocket = dependencies.makeWASocket || makeWASocket;
   const authState = dependencies.useMultiFileAuthState || useMultiFileAuthState;
   const publish = dependencies.publishStatus || publishStatus;
+  // Injected test sockets never reach WhatsApp, so they skip the network lookup.
+  const resolveVersion = dependencies.resolveVersion || (dependencies.makeWASocket ? null : () => resolveWaVersion({ report }));
+  let waVersion;
   const logger = dependencies.logger || pino({ level: options.trace ? "trace" : "silent" });
   let socket, handlers, reconnectTimer, starting, connecting, resolveConnection, rejectConnection, connectTimer;
   let stopped = false, intentionalLogout = false, remoteLoggedOut = false, logoutPromise, syncPromise, uploadPromise;
@@ -91,7 +97,13 @@ export async function createWhatsAppClient({ paths, options = {}, question,
         if (stopped || intentionalLogout || current !== generation) return Promise.resolve();
         return enqueueWrite(() => writeKeys(data));
       };
-      const active = makeSocket({ auth, logger, makeSignalRepository: makeVerifiedSignalRepository, markOnlineOnConnect: false, connectTimeoutMs: 60000, defaultQueryTimeoutMs: 60000 });
+      let version;
+      if (resolveVersion) {
+        waVersion ??= resolveVersion();
+        version = await waVersion;
+        if (stopped || intentionalLogout || current !== generation) return;
+      }
+      const active = makeSocket({ ...(version ? { version } : {}), auth, logger, makeSignalRepository: makeVerifiedSignalRepository, markOnlineOnConnect: false, connectTimeoutMs: 60000, defaultQueryTimeoutMs: 60000 });
       socket = active;
       const live = () => !stopped && current === generation;
       let pairingRequested = false;

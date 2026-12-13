@@ -34,3 +34,8 @@ Modifications in the fork https://github.com/amiercassanova-21/Whatsapp-HD:
   src/status-publisher.js). An upload fails when the acknowledgement reports
   an error or does not arrive within WA_ACK_TIMEOUT_MS (default 90 seconds),
   instead of closing the connection immediately after sendMessage() returns.
+- 2026-12-13, amiercassanova-21: connections use the current WhatsApp Web
+  version fetched from web.whatsapp.com (src/wa-version.js), or
+  WA_WEB_VERSION when set, because WhatsApp refuses the version bundled in
+  Baileys once it is outdated (<failure reason="405"/>, "Connection Failure").
+  When the lookup fails, the bundled version is used as before.
