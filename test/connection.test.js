@@ -103,3 +103,26 @@ test("exiting during phone input never starts a connection", async (t) => {
   answer.resolve("081234567890"); await new Promise((resolve) => setImmediate(resolve));
   assert.equal(h.sockets.length, 0);
 });
+
+test("an upload waits for the automatic reconnect and receives the new socket", async (t) => {
+  const paths = await initializeStorage({ env: { WA_DATA_DIR: await temporary(t) }, legacyDirs: [] });
+  const silent = { info() {}, warn() {}, error() {}, success() {} }, sockets = [];
+  let used;
+  const client = await createWhatsAppClient({ paths, report: silent, dependencies: {
+    connectTimeout: 2000, reconnectDelay: 10,
+    useMultiFileAuthState: async () => ({ state: { creds: { registered: true }, keys: { set: async () => {} } }, saveCreds: async () => {} }),
+    makeWASocket: () => {
+      const socket = { ev: new EventEmitter(), end() {} }; sockets.push(socket);
+      setImmediate(() => socket.ev.emit("connection.update", { connection: "open" })); return socket;
+    },
+    publishStatus: async (socket, { waitForSocket }) => {
+      assert.equal(await waitForSocket(), socket);
+      socket.ev.emit("connection.update", { connection: "close", lastDisconnect: { error: new Error("Connection Terminated") } });
+      used = await waitForSocket();
+      return { key: { id: "ok" } };
+    }
+  } });
+  t.after(() => client.stop());
+  await client.upload({ uploadPath: "x", caption: "", recipients: ["62822222222@s.whatsapp.net"] });
+  assert.equal(sockets.length, 2); assert.equal(used, sockets[1]);
+});

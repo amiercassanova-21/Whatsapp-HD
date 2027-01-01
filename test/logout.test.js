@@ -77,5 +77,7 @@ test("sync with no new record never refreshes the cached timestamp", async (t) =
 test("shared upload service forwards the caption unchanged to the existing publisher", async (t) => {
   const h = await setup(t); const caption = "  🌙\nمرحبا  ";
   await h.client.upload({ uploadPath: "original.jpg", caption });
-  assert.deepEqual(h.published()[1], { uploadPath: "original.jpg", caption, statusRecipients: ["62812345678@s.whatsapp.net"] });
+  const { waitForSocket, ...request } = h.published()[1];
+  assert.equal(typeof waitForSocket, "function");
+  assert.deepEqual(request, { uploadPath: "original.jpg", caption, statusRecipients: ["62812345678@s.whatsapp.net"] });
 });

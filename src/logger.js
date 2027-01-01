@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only OR AGPL-3.0-only
 // Copyright (C) 2026 XurXuo (DamnSit)
+// Modified 2027-01-01 by amiercassanova-21: unreadable incoming messages are
+// reported once instead of printing a stack trace per stored session.
 
 const COLORS = {
   info: "\u001b[36m",
@@ -45,6 +47,12 @@ export function installSensitiveConsoleFilter() {
     "Opening session:"
   ];
 
+  // libsignal prints these only when an incoming message cannot be decrypted.
+  const unreadablePrefixes = ["Failed to decrypt message with any known session", "Session error:"];
+  let unreadableReported = false;
+  const isUnreadableMessage = (values) => typeof values[0] === "string" &&
+    unreadablePrefixes.some((prefix) => values[0].startsWith(prefix));
+
   const isSensitive = (values) => values.some((value) => {
     if (typeof value === "string") {
       return sensitivePrefixes.some((prefix) => value.startsWith(prefix));
@@ -58,6 +66,13 @@ export function installSensitiveConsoleFilter() {
   for (const level of ["log", "info", "warn", "error", "debug"]) {
     const original = console[level].bind(console);
     console[level] = (...values) => {
+      if (isUnreadableMessage(values)) {
+        if (!unreadableReported) {
+          unreadableReported = true;
+          log.info("Some incoming messages cannot be read by this linked device (Bad MAC). This does not affect Status uploads.");
+        }
+        return;
+      }
       if (!isSensitive(values)) original(...values);
     };
   }
