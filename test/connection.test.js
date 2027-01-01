@@ -123,6 +123,6 @@ test("an upload waits for the automatic reconnect and receives the new socket", 
     }
   } });
   t.after(() => client.stop());
-  await client.upload({ uploadPath: "x", caption: "", recipients: ["62822222222"] });
+  await client.upload({ uploadPath: "x", caption: "", recipients: ["62822222222@s.whatsapp.net"] });
   assert.equal(sockets.length, 2); assert.equal(used, sockets[1]);
 });
