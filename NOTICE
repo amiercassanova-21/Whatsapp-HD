@@ -39,3 +39,8 @@ Modifications in the fork https://github.com/amiercassanova-21/Whatsapp-HD:
   WA_WEB_VERSION when set, because WhatsApp refuses the version bundled in
   Baileys once it is outdated (<failure reason="405"/>, "Connection Failure").
   When the lookup fails, the bundled version is used as before.
+- 2027-01-01, amiercassanova-21: a dropped connection no longer discards a
+  Status upload (src/media-upload.js, src/status-publisher.js,
+  src/whatsapp-client.js). The media upload shows progress, detects a stalled
+  transfer after 45 seconds and retries; the Status message is sent over the
+  restored connection with the same message ID, without uploading again.

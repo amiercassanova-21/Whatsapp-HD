@@ -2,6 +2,8 @@
 // Copyright (C) 2026 XurXuo (DamnSit)
 // Modified 2026-12-13 by amiercassanova-21: connect with the current
 // WhatsApp Web version (src/wa-version.js).
+// Modified 2027-01-01 by amiercassanova-21: an upload follows the client to
+// its next connection after a drop (waitForSocket).
 
 import makeWASocket, { DisconnectReason, useMultiFileAuthState } from "@whiskeysockets/baileys";
 import pino from "pino";
@@ -33,12 +35,31 @@ export async function createWhatsAppClient({ paths, options = {}, question,
   let writes = Promise.resolve();
   let logoutEvent;
   let logoutCompleted = false;
+  const socketWaiters = new Set();
   const state = { connection: "Disconnected", session: await exists(path.join(paths.authDir, "creds.json")) ? "Saved session" : "Pairing required", account: null, pairingCode: null, privacy: null, fresh: false, sync: "Not synchronized", warning: "" };
   try { state.privacy = await loadStatusAudience(paths.audienceFile); }
   catch (error) { state.warning = "Cache unavailable: " + errorMessage(error); }
   if (state.privacy) state.sync = "Cached — refresh required";
   function emit(patch = {}) { Object.assign(state, patch); onState({ ...state }); }
+  function settleSocketWaiters(error) {
+    for (const waiter of socketWaiters) waiter(error);
+  }
+  // Waits for the automatic reconnect instead of opening a second connection.
+  function waitForSocket() {
+    if (state.connection === "Connected" && socket) return Promise.resolve(socket);
+    if (stopped || remoteLoggedOut) return Promise.reject(Object.assign(new Error("WhatsApp connection is closed."), { fatal: true }));
+    return new Promise((resolve, reject) => {
+      const finish = (error) => {
+        clearTimeout(timer);
+        socketWaiters.delete(finish);
+        if (error) reject(Object.assign(new Error(errorMessage(error)), { fatal: true })); else resolve(socket);
+      };
+      const timer = setTimeout(() => finish(new Error("WhatsApp did not reconnect in time. Check your network and retry.")), dependencies.reconnectTimeout ?? 180000);
+      socketWaiters.add(finish);
+    });
+  }
   function failConnection(error) {
+    settleSocketWaiters(error);
     clearTimeout(connectTimer);
     connectTimer = undefined;
     rejectConnection?.(error);
@@ -150,6 +171,7 @@ export async function createWhatsAppClient({ paths, options = {}, question,
             resolveConnection?.();
             connecting = resolveConnection = rejectConnection = undefined;
             report.success("WhatsApp connected.");
+            settleSocketWaiters();
           }
           if (connection !== "close") return;
           const status = lastDisconnect?.error?.output?.statusCode;
@@ -229,7 +251,7 @@ export async function createWhatsAppClient({ paths, options = {}, question,
     uploadPromise = (async () => {
       await connect();
       const recipients = resolveStatusRecipients({ manualRecipients: options.recipients, statusPrivacy: state.privacy });
-      return publish(socket, { uploadPath: options.uploadPath, caption: options.caption, statusRecipients: recipients });
+      return publish(socket, { uploadPath: options.uploadPath, caption: options.caption, statusRecipients: recipients, waitForSocket });
     })().finally(() => { uploadPromise = undefined; });
     return uploadPromise;
   }
